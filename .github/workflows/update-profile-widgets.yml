@@ -84,4 +84,23 @@ jobs:
           git add profile/github-stats.svg profile/top-langs.svg profile/streak.svg profile/contributions.svg
           git diff --staged --quiet && echo "No widget changes" && exit 0
           git commit -m "chore: update profile widgets"
-          git push
+
+          # Another commit can land on main while widgets are being generated.
+          # Rebase the widget commit onto the latest main before pushing, and
+          # retry if main advances again during the push.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            if ! git rebase origin/main; then
+              echo "Rebase failed; resolve any conflicting changes and rerun the workflow."
+              git rebase --abort || true
+              exit 1
+            fi
+            if git push origin HEAD:main; then
+              echo "Pushed profile widgets on attempt ${attempt}"
+              exit 0
+            fi
+            echo "Push rejected because main advanced; retrying (attempt ${attempt})..."
+            sleep 2
+          done
+          echo "Failed to push profile widgets after 5 attempts"
+          exit 1
