@@ -249,7 +249,7 @@ Document chunking, embedding generation, vector similarity search, and grounded 
 
 ## GitHub Stats
 
-> **Note:** The widgets below reflect **personal repositories only** (public and private repos you own). They refresh **every 15 minutes** and when you push changes to `README.md`. Do not edit `profile/*.svg` manually.
+> **Note:** The widgets below reflect **personal repositories only** (public and private repos you own). They refresh about every **15 minutes**, and also when you push changes to `README.md`. Do not edit `profile/*.svg` manually.
 
 <div align="center">
 

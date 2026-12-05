@@ -42,25 +42,30 @@ jobs:
           scopes=$(printf '%s\n' "$headers" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-oauth-scopes"{print tolower($2)}')
           echo "Token scopes: ${scopes:-<none reported>}"
           if printf '%s' "$scopes" | grep -Eq '(^|, )repo(,|$)'; then
-            echo "Classic token can read private repositories."
-            exit 0
+            echo "Classic token has repo scope."
+          else
+            echo "Warning: this does not look like a classic token with repo scope."
+            echo "Fine-grained tokens only work if they can access ALL personal private repositories."
           fi
           priv_code=$(curl -s -o /tmp/private-repos.json -w "%{http_code}" \
             -H "Authorization: Bearer $GH_PAT" \
             -H "Accept: application/vnd.github+json" \
             -H "User-Agent: dalton150-profile" \
-            "https://api.github.com/user/repos?visibility=private&per_page=1")
+            "https://api.github.com/user/repos?visibility=private&per_page=100&affiliation=owner")
           if [ "$priv_code" != "200" ]; then
             echo "GH_PAT cannot list private repositories (HTTP $priv_code)."
-            echo "Use a classic token with repo and read:user, then replace the GH_PAT secret."
+            echo "Create a classic token with repo + read:user, then replace the GH_PAT secret."
             exit 1
           fi
-          if ! grep -q '"full_name"' /tmp/private-repos.json; then
-            echo "GH_PAT is valid but cannot see any private repositories."
-            echo "Use a classic token with repo and read:user, then replace the GH_PAT secret."
+          priv_count=$(grep -o '"full_name"' /tmp/private-repos.json | wc -l | tr -d ' ')
+          echo "Private personal repositories visible to GH_PAT: ${priv_count}"
+          if [ "$priv_count" -lt 1 ]; then
+            echo "GH_PAT cannot see any private personal repositories."
+            echo "That is why commits/stars stay too low."
+            echo "Create a classic token with repo + read:user, then replace the GH_PAT secret."
             exit 1
           fi
-          echo "Token can read private repositories."
+          echo "Token can read private personal repositories."
 
       - name: Generate GitHub stats card
         uses: stats-organization/github-readme-stats-action@v2
