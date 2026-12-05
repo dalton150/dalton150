@@ -25,11 +25,48 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify GH_PAT can read private repositories
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          if [ -z "$GH_PAT" ]; then
+            echo "GH_PAT secret is missing."
+            exit 1
+          fi
+          headers=$(curl -sI -H "Authorization: Bearer $GH_PAT" -H "User-Agent: dalton150-profile" https://api.github.com/user)
+          status=$(printf '%s\n' "$headers" | awk 'BEGIN{code=""} /^HTTP/{code=$2} END{print code}')
+          if [ "$status" != "200" ]; then
+            echo "GitHub rejected GH_PAT (HTTP $status). Update the repository secret with a new classic token."
+            exit 1
+          fi
+          scopes=$(printf '%s\n' "$headers" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-oauth-scopes"{print tolower($2)}')
+          echo "Token scopes: ${scopes:-<none reported>}"
+          if printf '%s' "$scopes" | grep -Eq '(^|, )repo(,|$)'; then
+            echo "Classic token can read private repositories."
+            exit 0
+          fi
+          priv_code=$(curl -s -o /tmp/private-repos.json -w "%{http_code}" \
+            -H "Authorization: Bearer $GH_PAT" \
+            -H "Accept: application/vnd.github+json" \
+            -H "User-Agent: dalton150-profile" \
+            "https://api.github.com/user/repos?visibility=private&per_page=1")
+          if [ "$priv_code" != "200" ]; then
+            echo "GH_PAT cannot list private repositories (HTTP $priv_code)."
+            echo "Use a classic token with repo and read:user, then replace the GH_PAT secret."
+            exit 1
+          fi
+          if ! grep -q '"full_name"' /tmp/private-repos.json; then
+            echo "GH_PAT is valid but cannot see any private repositories."
+            echo "Use a classic token with repo and read:user, then replace the GH_PAT secret."
+            exit 1
+          fi
+          echo "Token can read private repositories."
+
       - name: Generate GitHub stats card
         uses: stats-organization/github-readme-stats-action@v2
         with:
           card: stats
-          options: username=dalton150&show_icons=true&theme=tokyonight&hide_border=true&rank_icon=github&count_private=true&include_all_commits=true&role=ALL&hide=contribs
+          options: username=dalton150&show_icons=true&theme=tokyonight&hide_border=true&rank_icon=github&count_private=true&include_all_commits=true&role=OWNER&hide=contribs
           path: profile/github-stats.svg
           token: ${{ secrets.GH_PAT }}
           fail_on_error: true
@@ -38,7 +75,7 @@ jobs:
         uses: stats-organization/github-readme-stats-action@v2
         with:
           card: top-langs
-          options: username=dalton150&layout=compact&theme=tokyonight&hide_border=true&langs_count=8&count_private=true&role=ALL&hide=html,css
+          options: username=dalton150&layout=compact&theme=tokyonight&hide_border=true&langs_count=8&role=OWNER&hide=html,css
           path: profile/top-langs.svg
           token: ${{ secrets.GH_PAT }}
           fail_on_error: true
